@@ -1,0 +1,1 @@
+"""WatchBell backend package."""
