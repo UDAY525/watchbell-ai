@@ -106,30 +106,36 @@ class Settings(BaseSettings):
     # Redis
     redis_url: str = "redis://localhost:6379/0"
 
-    # Providers
-    search_provider: Literal["mock", "tavily", "brave", "serper"] = "mock"
+    # Providers (real production providers only — test fakes live strictly in backend/tests/)
+    search_provider: Literal["gemini_grounding", "tavily", "brave", "serper"] = "gemini_grounding"
     tavily_api_key: str = ""
     brave_api_key: str = ""
     serper_api_key: str = ""
     search_monthly_limit: int = 1000
 
-    llm_provider: Literal["mock", "gemini"] = "mock"
+    llm_provider: Literal["gemini"] = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash-lite"
     llm_monthly_limit: int = 5000
 
-    email_provider: Literal["mock", "resend"] = "mock"
+    email_provider: Literal["resend"] = "resend"
     resend_api_key: str = ""
     email_from: str = "WatchBell <alerts@watchbell.app>"
     email_monthly_limit: int = 3000
 
     # SMS / OTP & Google OAuth
-    sms_provider: Literal["mock", "twilio"] = "mock"
+    sms_provider: Literal["twilio"] = "twilio"
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_from_number: str = ""
     otp_expire_minutes: int = 5
     google_client_id: str = ""
+
+    # Razorpay billing (Rs.49/mo Pro)
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_plan_id: str = ""
 
     vapid_public_key: str = ""
     vapid_private_key: str = ""

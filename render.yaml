@@ -42,7 +42,7 @@ services:
       - key: API_BASE_URL
         sync: false
       - key: SEARCH_PROVIDER
-        value: tavily
+        value: gemini_grounding
       - key: TAVILY_API_KEY
         sync: false
       - key: BRAVE_API_KEY
@@ -58,6 +58,24 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: SMS_PROVIDER
+        value: twilio
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_PLAN_ID
         sync: false
       - key: VAPID_PUBLIC_KEY
         sync: false

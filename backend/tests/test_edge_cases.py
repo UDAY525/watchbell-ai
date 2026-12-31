@@ -15,11 +15,10 @@ from app.models import ProviderUsageMonthly, RefreshToken, User, Watch, WatchAle
 from app.providers.llm.base import JudgeVerdict
 from app.providers.llm.factory import set_llm_provider_override
 from app.providers.llm.gemini import build_judge_prompt
-from app.providers.llm.mock import MockLlmProvider
 from app.providers.models import SourceItem
 from app.providers.search.base import SearchProvider, SearchProviderError
 from app.providers.search.factory import set_search_provider_override
-from app.providers.search.mock import MockSearchProvider
+from tests.fakes import FakeLlmProvider, FakeSearchProvider
 from app.security.crypto import encrypt_secret, sha256_hex
 from app.security.ssrf import validate_url_ssrf_sync
 from app.watches.quotas import current_month_key
@@ -170,8 +169,8 @@ async def test_edge_04_fingerprint_dedup_and_http_304_skip_llm(
         title="Match Update",
         snippet="Kohli currently on 42 not out after 15 overs.",
     )
-    search_mock = MockSearchProvider(canned_results=[item])
-    llm_mock = MockLlmProvider()
+    search_mock = FakeSearchProvider(canned_results=[item])
+    llm_mock = FakeLlmProvider()
     set_search_provider_override(search_mock)
     set_llm_provider_override(llm_mock)
 
@@ -253,9 +252,9 @@ async def test_edge_05_shared_search_cache_multiplier(
         title="IND vs AUS live",
         snippet="Kohli batting on 60 runs right now.",
     )
-    search_mock = MockSearchProvider(canned_results=[shared_item])
+    search_mock = FakeSearchProvider(canned_results=[shared_item])
     set_search_provider_override(search_mock)
-    set_llm_provider_override(MockLlmProvider())
+    set_llm_provider_override(FakeLlmProvider())
 
     payload = {
         "title": "Kohli Shared",
@@ -292,8 +291,8 @@ async def test_edge_06_recurring_no_spam_and_cooldown(
         title="OpenAI launches flagship model MATCH_CONFIRMED",
         snippet="OpenAI released a new flagship model today MATCH_CONFIRMED.",
     )
-    set_search_provider_override(MockSearchProvider(canned_results=[item]))
-    set_llm_provider_override(MockLlmProvider())
+    set_search_provider_override(FakeSearchProvider(canned_results=[item]))
+    set_llm_provider_override(FakeLlmProvider())
 
     resp = await client.post(
         "/api/v1/watches",
@@ -442,6 +441,7 @@ async def test_edge_09_atomic_claim_prevents_double_poll(
 # -----------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_edge_10_ambiguous_prompt_asks_clarification(client: AsyncClient) -> None:
+    set_llm_provider_override(FakeLlmProvider())
     _, headers = await register_and_login(client, email="ambig@example.com")
     resp = await client.post(
         "/api/v1/watches/parse",
@@ -468,7 +468,7 @@ async def test_edge_11_circuit_breaker_halts_search_keeps_byok(
     db_session.add(
         ProviderUsageMonthly(
             month_key=current_month_key(),
-            provider_name="mock",
+            provider_name="fake_search",
             request_count=850,
             monthly_limit=1000,
         )
@@ -480,10 +480,10 @@ async def test_edge_11_circuit_breaker_halts_search_keeps_byok(
     byok_user.byok_search_key_enc = encrypt_secret("tvly-user-own-key")
     await db_session.commit()
 
-    set_search_provider_override(MockSearchProvider(canned_results=[
+    set_search_provider_override(FakeSearchProvider(canned_results=[
         SourceItem(url="https://example.com/byok", title="BYOK ok", snippet="Fresh data.")
     ]))
-    set_llm_provider_override(MockLlmProvider())
+    set_llm_provider_override(FakeLlmProvider())
 
     w_free = uuid.UUID(
         (

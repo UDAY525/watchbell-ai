@@ -13,7 +13,6 @@ export function CompleteProfileCard() {
   const [phone, setPhone] = useState(user?.phone_number ?? "");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -72,12 +71,7 @@ export function CompleteProfileCard() {
       });
       setPhone(res.phone_number);
       setOtpSent(true);
-      setDevOtpHint(res.dev_otp ?? null);
-      setMsg(
-        res.dev_otp
-          ? `Dev OTP sent (mock SMS): ${res.dev_otp}`
-          : `Verification code sent to ${res.phone_number}.`,
-      );
+      setMsg(`Verification code sent via SMS to ${res.phone_number}.`);
     } catch (error) {
       setErr(error instanceof ApiError ? error.message : "Could not send OTP.");
     } finally {
@@ -101,7 +95,6 @@ export function CompleteProfileCard() {
       setUserProfile(updated);
       setOtpSent(false);
       setOtpCode("");
-      setDevOtpHint(null);
       setMsg("Phone verified! SMS alerts are now unlocked.");
     } catch (error) {
       setErr(error instanceof ApiError ? error.message : "Invalid OTP.");
@@ -211,7 +204,7 @@ export function CompleteProfileCard() {
                   maxLength={6}
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder={devOtpHint ? `Code (${devOtpHint})` : "6-digit OTP"}
+                  placeholder="6-digit OTP"
                   className="oneui-input flex-1 px-3.5 py-2.5 text-sm tracking-widest tabular-nums"
                 />
                 <button

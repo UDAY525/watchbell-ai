@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, CheckCircle2, Phone, ShieldCheck } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -6,50 +6,96 @@ import { apiRequest, ApiError } from "../lib/api";
 import { AuthResponseSchema, SendOtpResponseSchema } from "../lib/schemas";
 import { WatchBellLogo } from "../components/WatchBellLogo";
 
-function GoogleIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-      />
-    </svg>
-  );
+interface GoogleAccountsId {
+  initialize: (cfg: {
+    client_id: string;
+    callback: (res: { credential?: string }) => void;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: "outline" | "filled_blue" | "filled_black";
+      size?: "large" | "medium" | "small";
+      shape?: "pill" | "rectangular";
+      text?: "continue_with" | "signin_with";
+      width?: number;
+    },
+  ) => void;
 }
 
 export function AuthPage() {
-  const { authConfig, setSessionFromAuth, loginWithGoogleDev } = useAuth();
+  const { authConfig, setSessionFromAuth, loginWithGoogleToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const statePrompt =
     (location.state as { initialPrompt?: string } | null)?.initialPrompt ?? "";
 
-  // Phone + OTP state
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [phone, setPhone] = useState("+91");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [devOtp, setDevOtp] = useState<string | null>(null);
-
-  // Dev Google picker state (only when google_dev_enabled == true)
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [googleName, setGoogleName] = useState("Uday");
-  const [googleEmail, setGoogleEmail] = useState("");
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  // Load real Google Identity Services SDK when GOOGLE_CLIENT_ID is configured
+  useEffect(() => {
+    const clientId = authConfig?.google_client_id;
+    const container = googleBtnRef.current;
+    if (!clientId || !container) return;
+
+    const initGsi = (): void => {
+      const win = window as unknown as {
+        google?: { accounts?: { id?: GoogleAccountsId } };
+      };
+      const idApi = win.google?.accounts?.id;
+      if (!idApi || !googleBtnRef.current) return;
+
+      idApi.initialize({
+        client_id: clientId,
+        callback: (res) => {
+          const cred = res.credential;
+          if (!cred) {
+            setError("Google Sign-In did not return a credential.");
+            return;
+          }
+          setError(null);
+          setBusy(true);
+          void loginWithGoogleToken(cred)
+            .then(() => navigate("/app", { state: { initialPrompt: statePrompt } }))
+            .catch((err) => {
+              setError(
+                err instanceof ApiError ? err.message : "Google Sign-In verification failed.",
+              );
+            })
+            .finally(() => setBusy(false));
+        },
+      });
+      googleBtnRef.current.innerHTML = "";
+      idApi.renderButton(googleBtnRef.current, {
+        theme: "filled_black",
+        size: "large",
+        shape: "pill",
+        text: "continue_with",
+        width: 320,
+      });
+    };
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existing) {
+      initGsi();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    document.head.appendChild(script);
+  }, [authConfig?.google_client_id, loginWithGoogleToken, navigate, statePrompt]);
 
   const handleSendOtp = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -64,12 +110,7 @@ export function AuthPage() {
       });
       setPhone(res.phone_number);
       setOtpSent(true);
-      setDevOtp(res.dev_otp ?? null);
-      setInfo(
-        res.dev_otp
-          ? `Local preview OTP: ${res.dev_otp} (mock SMS)`
-          : `6-digit code sent to ${res.phone_number}`,
-      );
+      setInfo(`6-digit verification code sent via SMS to ${res.phone_number}.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not send OTP.");
     } finally {
@@ -97,36 +138,6 @@ export function AuthPage() {
     }
   };
 
-  const handleGoogleClick = (): void => {
-    setError(null);
-    if (authConfig?.google_dev_enabled) {
-      setShowGoogleModal(true);
-      return;
-    }
-    if (!authConfig?.google_client_id) {
-      setError("Google Sign-In is not configured on this server yet.");
-      return;
-    }
-    setError(
-      "Use the configured Google Identity Services button with GOOGLE_CLIENT_ID.",
-    );
-  };
-
-  const handleGoogleDevSubmit = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await loginWithGoogleDev(googleEmail.trim(), googleName.trim());
-      setShowGoogleModal(false);
-      navigate("/app", { state: { initialPrompt: statePrompt } });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Google sign-in failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#111318] text-[#e3e3e3] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-4">
@@ -145,19 +156,20 @@ export function AuthPage() {
               Sign in to WatchBell
             </h1>
             <p className="mt-1.5 text-sm text-[#c4c7c5]">
-              Fast, passwordless sign-in with Phone OTP or Google.
+              Continue with Google or verify your phone number via SMS.
             </p>
           </div>
 
-          {/* Primary Google Sign-In button */}
-          <button
-            type="button"
-            onClick={handleGoogleClick}
-            className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-[#3c4454] bg-[#232833] px-5 py-3 text-sm font-medium text-[#e3e3e3] hover:bg-[#2d3340] transition min-h-[48px]"
-          >
-            <GoogleIcon />
-            <span>Continue with Google</span>
-          </button>
+          {/* Real Google Identity Services Button */}
+          <div className="mt-6 flex flex-col items-center">
+            {authConfig?.google_enabled ? (
+              <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center" />
+            ) : (
+              <div className="w-full rounded-[16px] border border-[#5a4a1b] bg-[#2c2410] px-4 py-3 text-center text-xs text-[#fde9a8]">
+                Google Sign-In requires <code className="font-mono">GOOGLE_CLIENT_ID</code> in <code className="font-mono">.env</code>.
+              </div>
+            )}
+          </div>
 
           <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-[#2b313c]" />
@@ -183,7 +195,9 @@ export function AuthPage() {
                   className="oneui-input mt-1.5 w-full px-4 py-3 text-[15px] tracking-wide tabular-nums min-h-[48px]"
                 />
                 <p className="mt-1.5 text-[11px] text-[#8e918f]">
-                  Include country code (10-digit numbers default to +91).
+                  {authConfig?.sms_enabled
+                    ? "Include country code (10-digit numbers default to +91)."
+                    : "SMS OTP requires Twilio credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) in .env."}
                 </p>
               </div>
 
@@ -222,7 +236,7 @@ export function AuthPage() {
                   required
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder={devOtp ?? "••••••"}
+                  placeholder="••••••"
                   className="oneui-input mt-2 w-full px-4 py-3 text-center text-xl font-semibold tracking-[0.4em] tabular-nums min-h-[52px]"
                 />
               </div>
@@ -253,67 +267,10 @@ export function AuthPage() {
 
           <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#8e918f]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#81c995]" />
-            You can add your email or phone after login in Complete Profile.
+            Complete your email or phone anytime after login.
           </p>
         </div>
       </div>
-
-      {/* Local Preview Google Account Picker Modal */}
-      {showGoogleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="oneui-card w-full max-w-sm p-6 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <GoogleIcon />
-              <div>
-                <h2 className="text-base font-semibold text-[#e3e3e3]">
-                  Google Sign-In (Local Preview)
-                </h2>
-                <p className="text-[11px] text-[#8e918f]">
-                  Simulates Google OAuth while GOOGLE_CLIENT_ID is unset.
-                </p>
-              </div>
-            </div>
-            <form onSubmit={(e) => void handleGoogleDevSubmit(e)} className="space-y-3">
-              <div>
-                <label className="text-xs text-[#c4c7c5]">Name</label>
-                <input
-                  required
-                  value={googleName}
-                  onChange={(e) => setGoogleName(e.target.value)}
-                  className="oneui-input mt-1 w-full px-3.5 py-2.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[#c4c7c5]">Google Email</label>
-                <input
-                  type="email"
-                  required
-                  value={googleEmail}
-                  onChange={(e) => setGoogleEmail(e.target.value)}
-                  placeholder="you@gmail.com"
-                  className="oneui-input mt-1 w-full px-3.5 py-2.5 text-sm"
-                />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowGoogleModal(false)}
-                  className="flex-1 rounded-full border border-[#323946] py-2.5 text-xs font-medium text-[#c4c7c5] hover:bg-[#232833]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="flex-1 rounded-full bg-[#a8c7fa] py-2.5 text-xs font-semibold text-[#062e6f] hover:bg-[#8ab4f8] disabled:opacity-50"
-                >
-                  {busy ? "Signing in..." : "Continue"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -73,7 +73,6 @@ export function SettingsPage() {
   const [phoneInput, setPhoneInput] = useState(user?.phone_number ?? "+91");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<string | null>(null);
 
   const [planMsg, setPlanMsg] = useState<string | null>(null);
@@ -84,22 +83,10 @@ export function SettingsPage() {
       apiRequest("/api/v1/users/me/upgrade", UserProfileSchema, { method: "POST" }),
     onSuccess: (updated) => {
       setUserProfile(updated);
-      setPlanMsg("WatchBell Pro activated! All limits upgraded 5×.");
+      setPlanMsg("WatchBell Pro activated!");
     },
     onError: (err) => {
-      setPlanMsg(err instanceof ApiError ? err.message : "Could not upgrade plan.");
-    },
-  });
-
-  const downgradeMutation = useMutation({
-    mutationFn: () =>
-      apiRequest("/api/v1/users/me/downgrade", UserProfileSchema, { method: "POST" }),
-    onSuccess: (updated) => {
-      setUserProfile(updated);
-      setPlanMsg("Switched back to Free plan (1× limits).");
-    },
-    onError: (err) => {
-      setPlanMsg(err instanceof ApiError ? err.message : "Could not switch plan.");
+      setPlanMsg(err instanceof ApiError ? err.message : "Could not start Pro checkout.");
     },
   });
 
@@ -136,12 +123,7 @@ export function SettingsPage() {
       });
       setPhoneInput(res.phone_number);
       setOtpSent(true);
-      setDevOtpHint(res.dev_otp ?? null);
-      setPhoneMsg(
-        res.dev_otp
-          ? `Local preview OTP: ${res.dev_otp} (mock SMS)`
-          : `OTP sent to ${res.phone_number}`,
-      );
+      setPhoneMsg(`OTP sent via SMS to ${res.phone_number}.`);
     } catch (err) {
       setPhoneMsg(err instanceof ApiError ? err.message : "Could not send OTP.");
     }
@@ -161,7 +143,6 @@ export function SettingsPage() {
       setUserProfile(updated);
       setOtpSent(false);
       setOtpCode("");
-      setDevOtpHint(null);
       setPhoneMsg("Phone verified! SMS alerts are now unlocked.");
     } catch (err) {
       setPhoneMsg(err instanceof ApiError ? err.message : "Invalid OTP.");
@@ -265,14 +246,9 @@ export function SettingsPage() {
             </div>
 
             {isPro ? (
-              <button
-                type="button"
-                disabled={downgradeMutation.isPending}
-                onClick={() => downgradeMutation.mutate()}
-                className="rounded-full border border-[#323946] bg-[#1b1f27] px-4 py-2 text-xs font-medium text-[#c4c7c5] hover:bg-[#232833] min-h-[40px]"
-              >
-                {downgradeMutation.isPending ? "Switching..." : "Switch to Free"}
-              </button>
+              <span className="rounded-full bg-[#132a1c] border border-[#245334] px-4 py-2 text-xs font-semibold text-[#81c995]">
+                Active Plan
+              </span>
             ) : (
               <button
                 type="button"
@@ -281,7 +257,7 @@ export function SettingsPage() {
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#fdd663] px-5 py-2.5 text-xs font-bold text-[#2b2100] hover:brightness-110 disabled:opacity-50 transition min-h-[42px]"
               >
                 <Zap className="h-3.5 w-3.5" />
-                {upgradeMutation.isPending ? "Activating..." : "Upgrade · ₹49 / month"}
+                {upgradeMutation.isPending ? "Starting checkout..." : "Upgrade · ₹49 / month"}
               </button>
             )}
           </div>
@@ -305,42 +281,47 @@ export function SettingsPage() {
             ))}
           </div>
 
-          {!isPro && (
+          {!isPro && !authConfig?.billing_enabled && (
             <p className="text-[11px] text-[#8e918f]">
-              Local preview mode simulates ₹49/month Razorpay/UPI checkout instantly so you can test 5× limits right away.
+              Add Razorpay keys (<code className="font-mono">RAZORPAY_KEY_ID</code>,{" "}
+              <code className="font-mono">RAZORPAY_KEY_SECRET</code>,{" "}
+              <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code>) in <code className="font-mono">.env</code> to enable live ₹49/month checkout.
             </p>
           )}
-          {planMsg && <p className="text-xs font-medium text-[#81c995]">{planMsg}</p>}
+          {planMsg && <p className="text-xs font-medium text-[#fdd663]">{planMsg}</p>}
         </section>
 
-        {/* Active Search / AI Provider Status Banner */}
+        {/* Connected Live Services Status */}
         {authConfig && (
-          <section className="oneui-card p-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#2c2410] text-[#fdd663]">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-[#e3e3e3]">
-                  Real-time Engine Status
-                </p>
-                <p className="text-xs text-[#c4c7c5]">
-                  Search: <strong>{authConfig.search_provider}</strong> · LLM Judge:{" "}
-                  <strong>{authConfig.llm_provider}</strong> · Email:{" "}
-                  <strong>{authConfig.email_provider}</strong> · SMS:{" "}
-                  <strong>{authConfig.sms_mode}</strong>
-                </p>
-              </div>
+          <section className="oneui-card p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="h-4 w-4 text-[#a8c7fa]" />
+              <p className="text-sm font-semibold text-[#e3e3e3]">Connected Services</p>
             </div>
-            <span
-              className={`rounded-full px-3 py-1 text-[11px] font-medium ${
-                authConfig.search_provider === "mock"
-                  ? "bg-[#2c2410] text-[#fdd663] border border-[#5a4a1b]"
-                  : "bg-[#132a1c] text-[#81c995] border border-[#245334]"
-              }`}
-            >
-              {authConfig.search_provider === "mock" ? "Simulated (Dev)" : "Live Internet"}
-            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              {[
+                { name: "Live Search", ok: authConfig.search_enabled, key: "GEMINI_API_KEY" },
+                { name: "AI Judge", ok: authConfig.ai_enabled, key: "GEMINI_API_KEY" },
+                { name: "Google Sign-In", ok: authConfig.google_enabled, key: "GOOGLE_CLIENT_ID" },
+                { name: "Email Alerts", ok: authConfig.email_enabled, key: "RESEND_API_KEY" },
+                { name: "SMS / OTP", ok: authConfig.sms_enabled, key: "TWILIO_*" },
+                { name: "₹49 Pro Billing", ok: authConfig.billing_enabled, key: "RAZORPAY_*" },
+              ].map((svc) => (
+                <div
+                  key={svc.name}
+                  className={`rounded-[14px] border px-3 py-2 ${
+                    svc.ok
+                      ? "border-[#245334] bg-[#132a1c] text-[#81c995]"
+                      : "border-[#5a4a1b] bg-[#2c2410] text-[#fde9a8]"
+                  }`}
+                >
+                  <p className="font-semibold">{svc.name}</p>
+                  <p className="text-[10px] opacity-85">
+                    {svc.ok ? "Connected" : `Needs ${svc.key}`}
+                  </p>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
@@ -384,7 +365,7 @@ export function SettingsPage() {
                 maxLength={6}
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                placeholder={devOtpHint ? `Code (${devOtpHint})` : "6-digit OTP"}
+                placeholder="6-digit OTP"
                 className="oneui-input flex-1 px-3.5 py-2.5 text-sm tracking-widest tabular-nums"
               />
               <button

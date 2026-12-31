@@ -23,7 +23,6 @@ interface AuthContextValue {
   loading: boolean;
   setSessionFromAuth: (accessToken: string, profile: UserProfile) => void;
   setUserProfile: (profile: UserProfile) => void;
-  loginWithGoogleDev: (email: string, displayName: string) => Promise<void>;
   loginWithGoogleToken: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -80,17 +79,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const loginWithGoogleDev = useCallback(async (email: string, displayName: string) => {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const data = await apiRequest("/api/v1/auth/google/dev", AuthResponseSchema, {
-      method: "POST",
-      body: { email, display_name: displayName, timezone: tz },
-      skipAuth: true,
-    });
-    setAccessToken(data.access_token);
-    setUser(data.user);
-  }, []);
-
   const loginWithGoogleToken = useCallback(async (idToken: string) => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     const data = await apiRequest("/api/v1/auth/google", AuthResponseSchema, {
@@ -122,7 +110,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       setSessionFromAuth,
       setUserProfile,
-      loginWithGoogleDev,
       loginWithGoogleToken,
       logout,
       refreshUser,
@@ -133,7 +120,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       setSessionFromAuth,
       setUserProfile,
-      loginWithGoogleDev,
       loginWithGoogleToken,
       logout,
       refreshUser,

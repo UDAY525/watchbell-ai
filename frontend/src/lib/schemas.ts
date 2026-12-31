@@ -26,8 +26,12 @@ export type CategoryType = z.infer<typeof CategorySchema>;
 
 export const AuthConfigSchema = z.object({
   google_client_id: z.string().nullable(),
-  google_dev_enabled: z.boolean(),
-  sms_mode: z.string(),
+  google_enabled: z.boolean(),
+  sms_enabled: z.boolean(),
+  email_enabled: z.boolean(),
+  search_enabled: z.boolean(),
+  ai_enabled: z.boolean(),
+  billing_enabled: z.boolean(),
   search_provider: z.string(),
   llm_provider: z.string(),
   email_provider: z.string(),
@@ -39,7 +43,6 @@ export const SendOtpResponseSchema = z.object({
   phone_number: z.string(),
   expires_in_sec: z.number(),
   delivery: z.string(),
-  dev_otp: z.string().nullable().optional(),
 });
 
 export const ChannelAvailabilitySchema = z.object({

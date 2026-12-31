@@ -12,7 +12,6 @@ from app.auth.schemas import (
     AuthConfigResponse,
     AuthResponse,
     GoogleAuthRequest,
-    GoogleDevAuthRequest,
     LoginRequest,
     RegisterRequest,
     SendOtpRequest,
@@ -26,7 +25,6 @@ from app.auth.service import (
     ensure_quota_date,
     link_phone_with_otp,
     login_user,
-    login_with_google_dev_preview,
     login_with_google_id_token,
     login_with_phone_otp,
     register_user,
@@ -116,10 +114,29 @@ async def get_current_user(
 @router.get("/config", response_model=AuthConfigResponse)
 async def get_auth_config() -> AuthConfigResponse:
     settings = get_settings()
+    has_search = bool(
+        (settings.search_provider == "gemini_grounding" and settings.gemini_api_key)
+        or (settings.search_provider == "tavily" and settings.tavily_api_key)
+        or (settings.search_provider == "brave" and settings.brave_api_key)
+        or (settings.search_provider == "serper" and settings.serper_api_key)
+    )
+    has_sms = bool(
+        settings.twilio_account_sid
+        and settings.twilio_auth_token
+        and settings.twilio_from_number
+    )
     return AuthConfigResponse(
         google_client_id=settings.google_client_id or None,
-        google_dev_enabled=settings.app_env != "prod" and not settings.google_client_id,
-        sms_mode="live" if settings.sms_provider != "mock" else "mock",
+        google_enabled=bool(settings.google_client_id),
+        sms_enabled=has_sms,
+        email_enabled=bool(settings.resend_api_key),
+        search_enabled=has_search,
+        ai_enabled=bool(settings.gemini_api_key),
+        billing_enabled=bool(
+            settings.razorpay_key_id
+            and settings.razorpay_key_secret
+            and settings.razorpay_webhook_secret
+        ),
         search_provider=settings.search_provider,
         llm_provider=settings.llm_provider,
         email_provider=settings.email_provider,
@@ -143,14 +160,13 @@ async def send_phone_otp(
         window_sec=300,
         detail="Too many OTP requests. Please wait a few minutes.",
     )
-    phone, expires_in_sec, delivery, dev_otp = await create_and_send_otp(
+    phone, expires_in_sec, delivery = await create_and_send_otp(
         db, raw_phone=body.phone_number, purpose="LOGIN"
     )
     return SendOtpResponse(
         phone_number=phone,
         expires_in_sec=expires_in_sec,
         delivery=delivery,
-        dev_otp=dev_otp,
     )
 
 
@@ -184,14 +200,13 @@ async def send_link_phone_otp(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SendOtpResponse:
-    phone, expires_in_sec, delivery, dev_otp = await create_and_send_otp(
+    phone, expires_in_sec, delivery = await create_and_send_otp(
         db, raw_phone=body.phone_number, purpose="LINK"
     )
     return SendOtpResponse(
         phone_number=phone,
         expires_in_sec=expires_in_sec,
         delivery=delivery,
-        dev_otp=dev_otp,
     )
 
 
@@ -220,30 +235,6 @@ async def google_sign_in(
     user, access_token, expires_in, refresh_raw, is_new = await login_with_google_id_token(
         db,
         id_token=body.id_token,
-        tz=body.timezone,
-        user_agent=request.headers.get("user-agent"),
-    )
-    _set_refresh_cookie(response, refresh_raw)
-    profile = await build_user_profile(db, user)
-    return AuthResponse(
-        access_token=access_token,
-        expires_in=expires_in,
-        is_new_user=is_new,
-        user=profile,
-    )
-
-
-@router.post("/google/dev", response_model=AuthResponse)
-async def google_dev_sign_in(
-    body: GoogleDevAuthRequest,
-    request: Request,
-    response: Response,
-    db: AsyncSession = Depends(get_db),
-) -> AuthResponse:
-    user, access_token, expires_in, refresh_raw, is_new = await login_with_google_dev_preview(
-        db,
-        email=str(body.email),
-        display_name=body.display_name,
         tz=body.timezone,
         user_agent=request.headers.get("user-agent"),
     )

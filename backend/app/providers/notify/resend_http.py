@@ -79,9 +79,9 @@ async def send_alert_email(
     dismiss_url: str,
 ) -> bool:
     settings = get_settings()
-    if settings.email_provider == "mock" or not settings.resend_api_key:
-        logger.info("[mock-email] to=%s headline=%s source=%s", to_email, headline, source_url)
-        return True
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY not configured; email alert not sent to %s", to_email)
+        return False
 
     html_body = build_alert_email_html(
         watch_title=watch_title,
@@ -121,9 +121,9 @@ async def send_alert_email(
 
 async def send_error_email(*, to_email: str, watch_title: str, error_detail: str) -> bool:
     settings = get_settings()
-    if settings.email_provider == "mock" or not settings.resend_api_key:
-        logger.info("[mock-error-email] to=%s watch=%s", to_email, watch_title)
-        return True
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY not configured; error email not sent to %s", to_email)
+        return False
     payload = {
         "from": settings.email_from,
         "to": [to_email],

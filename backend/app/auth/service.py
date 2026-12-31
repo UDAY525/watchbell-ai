@@ -145,9 +145,20 @@ async def create_and_send_otp(
     *,
     raw_phone: str,
     purpose: str = "LOGIN",
-) -> tuple[str, int, str, str | None]:
-    """Create hashed 6-digit OTP challenge and send SMS (returns dev_otp ONLY in mock non-prod)."""
+) -> tuple[str, int, str]:
+    """Create hashed 6-digit OTP challenge and send real SMS via Twilio."""
     settings = get_settings()
+    if not (
+        settings.twilio_account_sid
+        and settings.twilio_auth_token
+        and settings.twilio_from_number
+    ):
+        raise AppError(
+            status=503,
+            title="SMS Provider Not Configured",
+            detail="Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM_NUMBER to send real OTP SMS.",
+            error_type="https://watchbell.app/errors/provider-not-configured",
+        )
     try:
         phone = normalize_phone_e164(raw_phone)
     except ValueError as exc:
@@ -173,9 +184,17 @@ async def create_and_send_otp(
     db.add(challenge)
     await db.commit()
 
-    await send_otp_sms(to_phone=phone, code=code, expire_minutes=settings.otp_expire_minutes)
-    is_mock = settings.sms_provider == "mock" and settings.app_env != "prod"
-    return phone, int(expires_delta.total_seconds()), ("mock" if is_mock else "sms"), (code if is_mock else None)
+    sent = await send_otp_sms(
+        to_phone=phone, code=code, expire_minutes=settings.otp_expire_minutes
+    )
+    if not sent:
+        raise AppError(
+            status=502,
+            title="SMS Delivery Failed",
+            detail="Could not deliver the OTP SMS right now. Please try again.",
+            error_type="https://watchbell.app/errors/sms-failed",
+        )
+    return phone, int(expires_delta.total_seconds()), "sms"
 
 
 async def _verify_otp_challenge(
@@ -410,35 +429,6 @@ async def login_with_google_id_token(
         email_verified=True,
         display_name=str(data.get("name") or data["email"]),
         avatar_url=str(data.get("picture")) if data.get("picture") else None,
-        tz=tz,
-        user_agent=user_agent,
-    )
-
-
-async def login_with_google_dev_preview(
-    db: AsyncSession,
-    *,
-    email: str,
-    display_name: str,
-    tz: str,
-    user_agent: str | None = None,
-) -> tuple[User, str, int, str, bool]:
-    settings = get_settings()
-    if settings.app_env == "prod":
-        raise AppError(
-            status=404,
-            title="Not Found",
-            detail="Dev Google sign-in is disabled in production.",
-        )
-    normalized = email.strip().lower()
-    fake_sub = f"dev-google-{sha256_hex(normalized)[:24]}"
-    return await _upsert_google_user(
-        db,
-        google_sub=fake_sub,
-        email=normalized,
-        email_verified=True,
-        display_name=display_name,
-        avatar_url=None,
         tz=tz,
         user_agent=user_agent,
     )

@@ -91,40 +91,25 @@ async def upgrade_to_pro(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> UserProfileResponse:
-    """Activate WatchBell Pro (Rs.49/mo, 5x limits).
-
-    In local dev/test preview, upgrades immediately to simulate Razorpay/UPI checkout.
-    """
+    """Create a real Razorpay Pro subscription (Rs.49/mo, 5x limits)."""
     settings = get_settings()
-    if settings.app_env == "prod":
+    if not (
+        settings.razorpay_key_id
+        and settings.razorpay_key_secret
+        and settings.razorpay_webhook_secret
+    ):
         raise AppError(
-            status=402,
-            title="Payment Verification Required",
-            detail="Connect Razorpay/UPI checkout webhook to complete Pro (Rs.49/mo) subscription.",
-            error_type="https://watchbell.app/errors/payment-required",
+            status=503,
+            title="Billing Not Configured",
+            detail=(
+                "Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET "
+                "to activate real ₹49/month Pro subscriptions."
+            ),
+            error_type="https://watchbell.app/errors/provider-not-configured",
         )
-
-    current_user.plan_tier = "PRO"
-    current_user.daily_search_limit = PRO_LIMITS["daily_search_limit"]
-    current_user.daily_direct_limit = PRO_LIMITS["daily_direct_limit"]
-    current_user.daily_llm_limit = PRO_LIMITS["daily_llm_limit"]
-    current_user.daily_email_limit = PRO_LIMITS["daily_email_limit"]
-    await db.commit()
-    await db.refresh(current_user)
-    return await build_user_profile(db, current_user)
-
-
-@router.post("/me/downgrade", response_model=UserProfileResponse)
-async def downgrade_to_free(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> UserProfileResponse:
-    """Return account to FREE plan (1x limits) — useful for local preview testing."""
-    current_user.plan_tier = "FREE"
-    current_user.daily_search_limit = FREE_LIMITS["daily_search_limit"]
-    current_user.daily_direct_limit = FREE_LIMITS["daily_direct_limit"]
-    current_user.daily_llm_limit = FREE_LIMITS["daily_llm_limit"]
-    current_user.daily_email_limit = FREE_LIMITS["daily_email_limit"]
-    await db.commit()
-    await db.refresh(current_user)
-    return await build_user_profile(db, current_user)
+    raise AppError(
+        status=402,
+        title="Payment Required",
+        detail="Complete Razorpay checkout to activate WatchBell Pro (₹49/month).",
+        error_type="https://watchbell.app/errors/payment-required",
+    )

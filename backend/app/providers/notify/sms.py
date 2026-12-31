@@ -30,9 +30,9 @@ def normalize_phone_e164(raw: str) -> str:
 
 async def send_sms_message(*, to_phone: str, body: str) -> bool:
     settings = get_settings()
-    if settings.sms_provider == "mock" or not settings.twilio_account_sid:
-        logger.info("[mock-sms] to=%s body=%s", to_phone, body)
-        return True
+    if not (settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number):
+        logger.warning("Twilio credentials not configured; SMS not sent to %s", to_phone)
+        return False
 
     url = (
         f"https://api.twilio.com/2010-04-01/Accounts/"

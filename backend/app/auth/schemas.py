@@ -27,8 +27,7 @@ class SendOtpRequest(BaseModel):
 class SendOtpResponse(BaseModel):
     phone_number: str
     expires_in_sec: int
-    delivery: str  # "sms" | "mock"
-    dev_otp: str | None = None
+    delivery: str  # "sms"
 
 
 class VerifyOtpRequest(BaseModel):
@@ -42,16 +41,14 @@ class GoogleAuthRequest(BaseModel):
     timezone: str = Field(default="UTC", max_length=64)
 
 
-class GoogleDevAuthRequest(BaseModel):
-    email: EmailStr
-    display_name: str = Field(min_length=1, max_length=100)
-    timezone: str = Field(default="UTC", max_length=64)
-
-
 class AuthConfigResponse(BaseModel):
     google_client_id: str | None
-    google_dev_enabled: bool
-    sms_mode: str  # "mock" | "live"
+    google_enabled: bool
+    sms_enabled: bool
+    email_enabled: bool
+    search_enabled: bool
+    ai_enabled: bool
+    billing_enabled: bool
     search_provider: str
     llm_provider: str
     email_provider: str
